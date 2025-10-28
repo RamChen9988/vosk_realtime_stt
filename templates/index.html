@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vosk实时语音转文字</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2c3e50, #34495e);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0;
+            min-height: 600px;
+        }
+        
+        .control-panel {
+            background: #f8f9fa;
+            padding: 30px;
+            border-right: 1px solid #e9ecef;
+        }
+        
+        .transcript-panel {
+            padding: 30px;
+            background: white;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .status-ready { background: #28a745; }
+        .status-recording { background: #dc3545; animation: pulse 1.5s infinite; }
+        .status-error { background: #ffc107; }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 5px;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+            transform: translateY(-2px);
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .session-info {
+            background: #e7f3ff;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border-left: 4px solid #007bff;
+        }
+        
+        .transcript-container {
+            height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 15px;
+            background: #fafafa;
+        }
+        
+        .transcript-entry {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-left: 3px solid #007bff;
+            background: white;
+            border-radius: 0 8px 8px 0;
+        }
+        
+        .transcript-time {
+            font-size: 0.8em;
+            color: #6c757d;
+            margin-bottom: 5px;
+        }
+        
+        .transcript-text {
+            font-size: 1.1em;
+            line-height: 1.4;
+        }
+        
+        .partial-result {
+            background: #fff3cd;
+            border-left-color: #ffc107;
+            font-style: italic;
+            opacity: 0.8;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin: 20px 0;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .stat-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #007bff;
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            color: #6c757d;
+            margin-top: 5px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #495057;
+        }
+        
+        .form-control {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        
+        .alert {
+            padding: 12px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #6c757d;
+        }
+        
+        @media (max-width: 768px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+            
+            .control-panel {
+                border-right: none;
+                border-bottom: 1px solid #e9ecef;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎙️ Vosk实时语音转文字</h1>
+            <p>基于Vosk的离线实时语音识别系统</p>
+        </div>
+        
+        <div class="content">
+            <!-- 控制面板 -->
+            <div class="control-panel">
+                <h2>控制面板</h2>
+                
+                <div class="form-group">
+                    <label>会话名称</label>
+                    <input type="text" id="sessionName" class="form-control" 
+                           placeholder="输入会话名称（可选）" value="实时转录会话">
+                </div>
+                
+                <div class="session-info" id="sessionInfo" style="display: none;">
+                    <strong>当前会话:</strong> <span id="currentSession">-</span><br>
+                    <strong>开始时间:</strong> <span id="startTime">-</span>
+                </div>
+                
+                <div class="status-display">
+                    <strong>状态:</strong>
+                    <span class="status-indicator status-ready" id="statusIndicator"></span>
+                    <span id="statusText">就绪</span>
+                </div>
+                
+                <div style="margin: 20px 0;">
+                    <button id="startBtn" class="btn btn-primary">开始转录</button>
+                    <button id="stopBtn" class="btn btn-danger" disabled>停止转录</button>
+                </div>
+                
+                <div class="stats">
+                    <div class="stat-card">
+                        <div class="stat-number" id="phraseCount">0</div>
+                        <div class="stat-label">识别短语</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="sessionCount">0</div>
+                        <div class="stat-label">历史会话</div>
+                    </div>
+                </div>
+                
+                <div id="alertArea"></div>
+                
+                <div class="form-group">
+                    <label for="sessionSelect">历史会话</label>
+                    <select id="sessionSelect" class="form-control" title="历史会话" aria-label="历史会话" onchange="loadSession(this.value)">
+                        <option value="">选择会话查看...</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- 转录面板 -->
+            <div class="transcript-panel">
+                <h2>实时转录</h2>
+                <div class="transcript-container" id="transcriptContainer">
+                    <div class="loading" id="transcriptLoading">
+                        转录结果将在这里显示...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <script>
+        // 全局变量
+        let socket = null;
+        let isTranscribing = false;
+        let currentSession = null;
+        let transcriptPollingInterval = null;
+        
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeApp();
+            loadSessions();
+        });
+        
+        function initializeApp() {
+            // 连接WebSocket
+            socket = io();
+            
+            // WebSocket事件处理
+            socket.on('connect', function() {
+                showAlert('连接服务器成功', 'success');
+                updateStatus('ready', '就绪');
+            });
+            
+            socket.on('disconnect', function() {
+                showAlert('与服务器断开连接', 'error');
+                updateStatus('error', '连接断开');
+            });
+            
+            socket.on('realtime_update', function(data) {
+                updateRealtimeData(data);
+            });
+            
+            // 按钮事件
+            document.getElementById('startBtn').addEventListener('click', startTranscription);
+            document.getElementById('stopBtn').addEventListener('click', stopTranscription);
+        }
+        
+        function startTranscription() {
+            const sessionName = document.getElementById('sessionName').value || '实时转录会话';
+            
+            console.log('开始转录按钮被点击');
+            
+            // 立即更新UI状态，不要等待API响应
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            updateStatus('recording', '启动中...');
+            
+            fetch('/api/start', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ session_name: sessionName })
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('API响应:', data);
+                if (data.success) {
+                    isTranscribing = true;
+                    currentSession = data.session;
+                    updateUIForRecording();
+                    showAlert('转录已开始', 'success');
+                    
+                    // 开始定期获取转录结果
+                    startTranscriptPolling();
+                } else {
+                    showAlert('启动失败: ' + data.error, 'error');
+                    // 恢复按钮状态
+                    document.getElementById('startBtn').disabled = false;
+                    document.getElementById('stopBtn').disabled = true;
+                    updateStatus('error', '启动失败');
+                }
+            })
+            .catch(error => {
+                console.error('请求错误:', error);
+                showAlert('请求失败: ' + error, 'error');
+                // 恢复按钮状态
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+                updateStatus('error', '连接错误');
+            });
+        }
+        
+        function stopTranscription() {
+            console.log('停止转录按钮被点击');
+            
+            // 立即更新UI状态，不要等待API响应
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('startBtn').disabled = false;
+            updateStatus('ready', '停止中...');
+            
+            fetch('/api/stop', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('停止API响应:', data);
+                if (data.success) {
+                    isTranscribing = false;
+                    updateUIForReady();
+                    showAlert('转录已停止', 'success');
+                    
+                    // 停止定期获取转录结果
+                    stopTranscriptPolling();
+                    
+                    // 加载最终转录结果
+                    loadTranscript();
+                    loadSessions();
+                } else {
+                    showAlert('停止失败: ' + data.error, 'error');
+                    // 如果停止失败，保持当前状态
+                    if (isTranscribing) {
+                        document.getElementById('stopBtn').disabled = false;
+                        document.getElementById('startBtn').disabled = true;
+                        updateStatus('recording', '转录中...');
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('停止请求错误:', error);
+                showAlert('停止请求失败: ' + error, 'error');
+                // 即使请求失败，也更新UI状态
+                isTranscribing = false;
+                updateUIForReady();
+                stopTranscriptPolling();
+            });
+        }
+        
+        function loadTranscript() {
+            fetch('/api/transcript')
+            .then(response => response.json())
+            .then(data => {
+                displayTranscript(data.transcript);
+                document.getElementById('phraseCount').textContent = data.total_phrases || 0;
+            });
+        }
+        
+        function loadSessions() {
+            fetch('/api/sessions')
+            .then(response => response.json())
+            .then(data => {
+                const select = document.getElementById('sessionSelect');
+                select.innerHTML = '<option value="">选择会话查看...</option>';
+                
+                data.sessions.forEach(session => {
+                    const option = document.createElement('option');
+                    option.value = session;
+                    option.textContent = session;
+                    select.appendChild(option);
+                });
+                
+                document.getElementById('sessionCount').textContent = data.sessions.length;
+            });
+        }
+        
+        function loadSession(sessionName) {
+            if (!sessionName) return;
+            
+            fetch('/api/session/' + sessionName)
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showAlert('加载会话失败: ' + data.error, 'error');
+                } else {
+                    displayTranscript(data.transcript || []);
+                    document.getElementById('phraseCount').textContent = data.total_phrases || 0;
+                    showAlert('已加载会话: ' + sessionName, 'success');
+                }
+            });
+        }
+        
+        function displayTranscript(transcript) {
+            const container = document.getElementById('transcriptContainer');
+            
+            if (transcript.length === 0) {
+                container.innerHTML = '<div class="loading">暂无转录内容</div>';
+                return;
+            }
+            
+            let html = '';
+            transcript.forEach(entry => {
+                html += `
+                    <div class="transcript-entry">
+                        <div class="transcript-time">[${entry.timestamp}]</div>
+                        <div class="transcript-text">${entry.text}</div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+            container.scrollTop = container.scrollHeight;
+        }
+        
+        function updateRealtimeData(data) {
+            if (data.is_transcribing) {
+                document.getElementById('phraseCount').textContent = data.total_phrases || 0;
+                
+                // 更新部分结果
+                const container = document.getElementById('transcriptContainer');
+                const existingEntries = container.querySelectorAll('.transcript-entry:not(.partial-result)');
+                const partialEntry = container.querySelector('.partial-result');
+                
+                if (data.partial_result && data.partial_result.trim()) {
+                    if (partialEntry) {
+                        partialEntry.querySelector('.transcript-text').textContent = data.partial_result;
+                    } else {
+                        const partialHtml = `
+                            <div class="transcript-entry partial-result">
+                                <div class="transcript-time">[实时识别]</div>
+                                <div class="transcript-text">${data.partial_result}</div>
+                            </div>
+                        `;
+                        container.innerHTML += partialHtml;
+                    }
+                } else if (partialEntry) {
+                    partialEntry.remove();
+                }
+                
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+        
+        function updateStatus(status, text) {
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            
+            indicator.className = 'status-indicator';
+            indicator.classList.add('status-' + status);
+            statusText.textContent = text;
+        }
+        
+        function updateUIForRecording() {
+            console.log('更新UI为录音状态');
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+            document.getElementById('sessionInfo').style.display = 'block';
+            document.getElementById('currentSession').textContent = currentSession;
+            document.getElementById('startTime').textContent = new Date().toLocaleString();
+            updateStatus('recording', '转录中...');
+            
+            // 清空转录区域并显示等待消息
+            document.getElementById('transcriptContainer').innerHTML = '<div class="loading">开始转录...请说话</div>';
+            
+            // 确保按钮状态正确
+            console.log('开始按钮禁用状态:', document.getElementById('startBtn').disabled);
+            console.log('停止按钮禁用状态:', document.getElementById('stopBtn').disabled);
+        }
+        
+        function updateUIForReady() {
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            updateStatus('ready', '就绪');
+        }
+
+        function startTranscriptPolling() {
+            // 每500毫秒获取一次转录结果
+            transcriptPollingInterval = setInterval(() => {
+                if (isTranscribing) {
+                    loadTranscript();
+                }
+            }, 500);
+        }
+
+        function stopTranscriptPolling() {
+            if (transcriptPollingInterval) {
+                clearInterval(transcriptPollingInterval);
+                transcriptPollingInterval = null;
+            }
+        }
+        
+        function showAlert(message, type) {
+            const alertArea = document.getElementById('alertArea');
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${type}`;
+            alert.textContent = message;
+            
+            alertArea.appendChild(alert);
+            
+            // 3秒后自动移除
+            setTimeout(() => {
+                alert.remove();
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

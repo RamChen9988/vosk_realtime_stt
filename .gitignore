@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# 模型文件 - 排除所有模型目录
+models/
+# 或者如果只想排除特定模型文件，可以使用：
+# models/vosk-model-*/
+
+# 过程文件 - 日志、缓存等
+logs/
+*.log
+*.tmp
+*.temp
+
+# 数据文件 - 实时转录数据
+data/
+
+# 测试音频文件
+test_audio/
+
+# 配置文件（如果包含敏感信息）
+# config/  # 如果配置文件包含敏感信息，可以排除
+
+# 其他临时文件
+.cache/
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
